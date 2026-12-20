@@ -1,32 +1,37 @@
-# Dockerfile: the "recipe" that builds the CertiChain image
+# Dockerfile : la « recette » qui fabrique l'image de CertiChain
 
-# 1. Base image: official Python 3.12, "slim" version (lighter, so smaller)
+# 1. Image de départ : Python 3.12 officiel, version « slim » (allégée, donc plus petite)
 FROM python:3.12-slim
 
-# 2. Working folder in the container: all the following commands run in /app
+# 2. Dossier de travail dans le conteneur : toutes les commandes suivantes s'exécutent dans /app
 WORKDIR /app
 
-# 3. First copy the list of libraries on its own (the dot "." = the current folder, /app)
+# 3. Copier d'abord la liste des bibliothèques seule (le point "." = le dossier courant, /app)
 COPY requirements.txt .
 
-# 4. Install the libraries (Flask, Redis); --no-cache-dir avoids keeping useless files
-#    This step is cached: it is only redone if requirements.txt changes
+# 4. Installer les bibliothèques (Flask, Redis) ; --no-cache-dir évite de garder des fichiers inutiles
+#    Cette étape est mise en cache : elle n'est refaite que si requirements.txt change
 RUN pip install --no-cache-dir -r requirements.txt
 
-# 5. Copy the application code
+# 5. Copier le code, rangé en MVC : le point d'entrée, le Modèle, les Contrôleurs
 COPY app.py .
+COPY models/ models/
+COPY controllers/ controllers/
+COPY extensions.py .
 
-# 6. Copy the folder of HTML pages
-COPY templates/ templates/
+# 6. Copier les Vues (les pages HTML)
+COPY views/ views/
 
-# Version shown at the bottom of the page (the pipeline will put the commit ID here)
+# Version affichée en bas de page (le pipeline y mettra l'identifiant du commit)
 ARG VERSION=dev
 ENV APP_VERSION=$VERSION
 
-# 7. State that the application listens on port 5000 (documentation for whoever reads the image)
+# 7. Indiquer que l'application écoute sur le port 5000 (documentation pour qui lit l'image)
 EXPOSE 5000
 
-# 8. Command run when the container starts: start Flask
-#    --host=0.0.0.0 : accept connections coming from outside the container (otherwise unreachable)
-#    --port=5000    : listen on port 5000
-CMD ["flask", "--app", "app", "run", "--host=0.0.0.0", "--port=5000"]
+# 8. Commande lancée au démarrage : Gunicorn, un serveur fait pour la production (faille 4)
+#    --bind 0.0.0.0:5000 : écouter sur le port 5000, accessible depuis l'extérieur du conteneur
+#    --workers 1 --threads 4 : un processus qui répond à 4 visiteurs à la fois
+#                              (un seul processus : le compteur d'essais de connexion est partagé)
+#    app:app             : dans le fichier app.py, l'objet app
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "4", "app:app"]
